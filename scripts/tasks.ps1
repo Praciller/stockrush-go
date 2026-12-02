@@ -23,7 +23,12 @@ switch ($Task) {
     'test' { go test ./... }
     'test-integration' { go test -tags=integration -p 1 ./... }
     'load-test' { docker run --rm --network stockrush-go_default -e API_BASE_URL=http://api:8080 -v "${Root}/loadtest:/scripts:ro" grafana/k6:latest run /scripts/flash-sale.js }
-    'demo' { docker compose up -d --build; go run ./cmd/loadgen -mode demo -attempts 1000 }
+    'demo' {
+        docker compose up -d --build
+        Assert-NativeSuccess 'Docker Compose startup'
+        go run ./cmd/loadgen -mode demo -attempts 1000
+        Assert-NativeSuccess 'Demo load generation'
+    }
     'verify' {
         $files = Get-ChildItem -Path cmd,internal -Recurse -Filter '*.go' | Select-Object -ExpandProperty FullName
         $unformatted = gofmt -l $files
