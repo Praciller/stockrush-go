@@ -11,6 +11,6 @@ ENV VITE_STATIC_DEMO=$VITE_STATIC_DEMO
 RUN npm run lint && npm run test && npm run build -- --base=$VITE_BASE_PATH
 
 FROM nginx:1.30.7-alpine-slim
-RUN apk upgrade --no-cache zlib
+RUN apk upgrade --no-cache busybox busybox-binsh libcrypto3 libssl3 ssl_client zlib
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
