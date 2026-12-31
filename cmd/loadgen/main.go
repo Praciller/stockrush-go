@@ -44,14 +44,25 @@ type report struct {
 }
 
 func main() {
-	mode := flag.String("mode", "demo", "reset or demo")
+	mode := flag.String("mode", "demo", "demo")
 	attempts := flag.Int("attempts", 1000, "bounded purchase attempts")
+	confirm := flag.String("confirm-reset", "", "host:port/database whose rows will all be deleted")
 	flag.Parse()
 	if *attempts < 1 || *attempts > 1000 {
 		exit(errors.New("attempts must be between 1 and 1000"))
 	}
+	if *mode != "demo" {
+		exit(errors.New("mode must be demo; use cmd/reset-demo to reset"))
+	}
 	cfg, err := config.Load()
 	if err != nil {
+		exit(err)
+	}
+	// The proof starts from a known state, so it deletes every business row.
+	if !cfg.DemoResetEnabled {
+		exit(errors.New("DEMO_RESET_ENABLED must be true because the load generator resets the database"))
+	}
+	if err := database.ConfirmReset(cfg.DatabaseURL, *confirm); err != nil {
 		exit(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
@@ -65,17 +76,6 @@ func main() {
 		exit(err)
 	}
 	dataStore := store.New(pool, cfg.ReservationTTL)
-	if *mode == "reset" {
-		_, err := dataStore.ResetDemo(ctx, 100)
-		if err != nil {
-			exit(err)
-		}
-		fmt.Println("demo reset: 100 units")
-		return
-	}
-	if *mode != "demo" {
-		exit(errors.New("mode must be reset or demo"))
-	}
 	r, err := run(ctx, dataStore, *attempts)
 	if err != nil {
 		exit(err)

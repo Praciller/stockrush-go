@@ -17,4 +17,4 @@ Variables:
 | `DURATION` | `10s` | Test duration |
 | `IDEMPOTENCY_STRATEGY` | `unique` | `unique`, `user`, or `shared` |
 
-For the deterministic portfolio proof, use `make load-test-demo`. The Go load generator uses exactly 1,000 synchronized attempts and writes the Markdown report from actual results.
+For the deterministic portfolio proof, use `make load-test-demo`. The Go load generator uses exactly 1,000 synchronized attempts and writes the Markdown report from actual results. It resets the database first and refuses any target other than `localhost:5432/stockrush`; for another disposable database run `go run ./cmd/loadgen -confirm-reset host:port/database`.

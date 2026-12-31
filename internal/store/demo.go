@@ -81,6 +81,7 @@ var ErrDatabaseNotEmpty = errors.New("refusing to seed the public demo: the data
 var demoTables = []string{"public_demo_actions", "domain_events", "payments", "idempotency_keys", "orders", "reservations", "flash_sales", "inventory", "products"}
 
 // ResetDemo deletes every row in demoTables and seeds a fresh demo.
+// Commands must first confirm the target database with database.ConfirmReset.
 func (s *Store) ResetDemo(ctx context.Context, inventory int) (DemoStatus, error) {
 	if inventory <= 0 || inventory > 100000 {
 		return DemoStatus{}, &domain.Error{Code: "VALIDATION_ERROR", Message: "inventory must be between 1 and 100000", HTTPStatus: 400}

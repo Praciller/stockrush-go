@@ -84,7 +84,7 @@ Windows PowerShell:
 powershell -ExecutionPolicy Bypass -File .\scripts\tasks.ps1 demo
 ```
 
-The command starts the local stack, runs 1,000 bounded purchase attempts, validates database invariants, writes `reports/local_portfolio_report.md`, and exits non-zero on failure.
+The command starts the local stack, resets the local Compose database (it refuses any other `DATABASE_URL`), runs 1,000 bounded purchase attempts, validates database invariants, writes `reports/local_portfolio_report.md`, and exits non-zero on failure.
 
 ## Local development
 
@@ -96,6 +96,8 @@ make api
 make worker
 make frontend
 ```
+
+`make seed` only adds the demo: it leaves an existing demo unchanged and refuses a database that has other rows. To delete every business row and start again, run `make reset CONFIRM_RESET=localhost:5432/stockrush` or `.\scripts\tasks.ps1 reset -ConfirmReset localhost:5432/stockrush`.
 
 PowerShell equivalents:
 
