@@ -9,6 +9,7 @@
 - Demo load values are restricted to 10, 100, 500, or 1,000.
 - Per-IP token buckets use forwarded addresses only from configured trusted proxy CIDRs.
 - Public reservations fix product, sale, quantity, and synthetic identity server-side and use a PostgreSQL-backed global budget.
+- `APP_ENV` is required and must be exactly `development` or `production`; any other value stops startup, and only `development` skips operator authentication.
 - Production operator mutations require a server-side API key whose SHA-256 hash is compared in constant time.
 - Development reset/load controls return 404 in production; public mutation has an emergency disable switch.
 - `.env`, generated JSON, dependencies, and build outputs are ignored.

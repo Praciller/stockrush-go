@@ -2,6 +2,9 @@
 
 DATABASE_URL ?= postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable
 export DATABASE_URL
+# Local targets only; the binaries refuse to start without an explicit APP_ENV.
+APP_ENV ?= development
+export APP_ENV
 
 setup:
 	docker compose up -d postgres

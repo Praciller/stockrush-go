@@ -8,6 +8,8 @@ $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 if (-not $env:DATABASE_URL) { $env:DATABASE_URL = 'postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable' }
+# Local tasks only; the binaries refuse to start without an explicit APP_ENV.
+if (-not $env:APP_ENV) { $env:APP_ENV = 'development' }
 
 function Assert-NativeSuccess([string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw "$Name failed with exit code $LASTEXITCODE" }

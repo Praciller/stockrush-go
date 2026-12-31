@@ -73,6 +73,38 @@ func TestProductionPrivilegedMutationsRequireAdminKey(t *testing.T) {
 	}
 }
 
+func TestOnlyExplicitDevelopmentSkipsAdminAuthentication(t *testing.T) {
+	status := func(appEnv, method, path string) int {
+		handler := New(config.Config{
+			AppEnv: appEnv, RateLimitRequests: 100, RateLimitBurst: 100, DemoToken: "token",
+			CORSAllowedOrigins: []string{"http://localhost:5173"},
+		}, stubPinger{}, nil)
+		req := httptest.NewRequest(method, path, strings.NewReader(`{}`))
+		res := httptest.NewRecorder()
+		handler.ServeHTTP(res, req)
+		return res.Code
+	}
+
+	for _, appEnv := range []string{"production", "Production", "staging", "developmnt", ""} {
+		for _, route := range []struct{ method, path string }{
+			{http.MethodPost, "/api/v1/products"},
+			{http.MethodGet, "/metrics"},
+			{http.MethodPost, "/api/v1/demo/reset"},
+		} {
+			if got := status(appEnv, route.method, route.path); got != http.StatusNotFound {
+				t.Errorf("AppEnv=%q %s %s status = %d, want 404", appEnv, route.method, route.path, got)
+			}
+		}
+	}
+
+	if got := status("development", http.MethodPost, "/api/v1/products"); got != http.StatusUnsupportedMediaType {
+		t.Errorf("development POST /api/v1/products status = %d, want 415 from the handler", got)
+	}
+	if got := status("development", http.MethodGet, "/metrics"); got != http.StatusOK {
+		t.Errorf("development GET /metrics status = %d, want 200", got)
+	}
+}
+
 func TestVersionContainsOnlySafeBuildMetadata(t *testing.T) {
 	handler := New(config.Config{RateLimitRequests: 10, RateLimitBurst: 10, CORSAllowedOrigins: []string{"http://localhost:5173"}}, stubPinger{}, nil)
 	req := httptest.NewRequest(http.MethodGet, "/version", nil)

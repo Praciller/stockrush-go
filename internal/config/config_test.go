@@ -3,21 +3,45 @@ package config
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"os"
 	"strings"
 	"testing"
 	"time"
 )
 
+func TestLoadRejectsUnknownAppEnv(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable")
+	for _, appEnv := range []string{"Production", "PRODUCTION", "Development", "staging", "prodcution", "developmnt", "", "   "} {
+		t.Run("value="+appEnv, func(t *testing.T) {
+			t.Setenv("APP_ENV", appEnv)
+			if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_ENV") {
+				t.Fatalf("Load() with APP_ENV=%q error = %v, want APP_ENV error", appEnv, err)
+			}
+		})
+	}
+	t.Run("unset", func(t *testing.T) {
+		t.Setenv("APP_ENV", "") // restores the original value after the test
+		if err := os.Unsetenv("APP_ENV"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), "APP_ENV") {
+			t.Fatalf("Load() without APP_ENV error = %v, want APP_ENV error", err)
+		}
+	})
+}
+
 func TestLoadRejectsInvalidReservationTTL(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
 	t.Setenv("DATABASE_URL", "postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable")
 	t.Setenv("RESERVATION_TTL", "not-a-duration")
 
-	if _, err := Load(); err == nil {
-		t.Fatal("Load() error = nil, want invalid RESERVATION_TTL error")
+	if _, err := Load(); err == nil || !strings.Contains(err.Error(), "RESERVATION_TTL") {
+		t.Fatalf("Load() error = %v, want invalid RESERVATION_TTL error", err)
 	}
 }
 
 func TestLoadUsesSafeDevelopmentDefaults(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
 	t.Setenv("DATABASE_URL", "postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable")
 	t.Setenv("RESERVATION_TTL", "")
 

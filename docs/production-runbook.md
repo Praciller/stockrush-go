@@ -10,7 +10,7 @@
 6. Start API with `RUN_WORKER=true` on the single free container.
 7. Verify liveness, readiness, version, CORS, unauthorized routes, public reservation, expiration, and invariants.
 
-Required variables are documented in `.env.example`. Production additionally requires HTTPS `PUBLIC_BASE_URL`, TLS `DATABASE_URL`, HTTPS CORS origins, and a 64-character SHA-256 `ADMIN_API_KEY_HASH`.
+Required variables are documented in `.env.example`. `APP_ENV` must be set to exactly `production`; the binaries, including `migrate` and `seed`, refuse to start when it is missing or unrecognized. Production additionally requires HTTPS `PUBLIC_BASE_URL`, TLS `DATABASE_URL`, HTTPS CORS origins, and a 64-character SHA-256 `ADMIN_API_KEY_HASH`.
 
 ## Rollback
 

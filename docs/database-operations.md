@@ -13,6 +13,7 @@ Keep PostgreSQL private where the provider supports it. Neon Free exposes a TLS 
 ## Migrations
 
 ```powershell
+$env:APP_ENV='production' # plus the other required production variables
 $env:DATABASE_URL='<migration-role TLS URL>'
 go run ./cmd/migrate
 ```
@@ -33,6 +34,7 @@ For Neon, run `pg_dump --format=custom --file=<ignored-path> "$env:DATABASE_URL"
 ```powershell
 createdb stockrush_restore
 pg_restore --dbname=stockrush_restore .\tmp\stockrush.dump
+$env:APP_ENV='development' # local restore drill only
 $env:DATABASE_URL='<fresh restore database URL>'
 go run ./cmd/migrate
 go run ./cmd/invariant-check

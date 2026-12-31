@@ -45,12 +45,17 @@ type Config struct {
 
 func Load() (Config, error) {
 	cfg := Config{
-		AppEnv:             value("APP_ENV", "development"),
+		AppEnv:             strings.TrimSpace(os.Getenv("APP_ENV")),
 		PublicBaseURL:      strings.TrimSpace(os.Getenv("PUBLIC_BASE_URL")),
 		DatabaseURL:        os.Getenv("DATABASE_URL"),
 		LogLevel:           value("LOG_LEVEL", "info"),
 		CORSAllowedOrigins: split(value("CORS_ALLOWED_ORIGINS", "http://localhost:5173")),
 		DemoToken:          strings.TrimSpace(os.Getenv("DEMO_TOKEN")),
+	}
+
+	// Development disables admin authentication, so it is never a fallback.
+	if !cfg.Development() && !cfg.Production() {
+		return Config{}, fmt.Errorf("APP_ENV must be exactly \"development\" or \"production\", got %q", cfg.AppEnv)
 	}
 
 	var err error
@@ -96,13 +101,13 @@ func Load() (Config, error) {
 	if cfg.ShutdownTimeout, err = durationValue("SHUTDOWN_TIMEOUT", 10*time.Second); err != nil {
 		return Config{}, err
 	}
-	if cfg.DemoMode, err = boolValue("DEMO_MODE", cfg.AppEnv == "development"); err != nil {
+	if cfg.DemoMode, err = boolValue("DEMO_MODE", cfg.Development()); err != nil {
 		return Config{}, err
 	}
-	if cfg.DemoResetEnabled, err = boolValue("DEMO_RESET_ENABLED", cfg.AppEnv == "development"); err != nil {
+	if cfg.DemoResetEnabled, err = boolValue("DEMO_RESET_ENABLED", cfg.Development()); err != nil {
 		return Config{}, err
 	}
-	if cfg.PublicMutationsEnabled, err = boolValue("PUBLIC_MUTATIONS_ENABLED", cfg.AppEnv == "development"); err != nil {
+	if cfg.PublicMutationsEnabled, err = boolValue("PUBLIC_MUTATIONS_ENABLED", cfg.Development()); err != nil {
 		return Config{}, err
 	}
 	if cfg.RunWorker, err = boolValue("RUN_WORKER", false); err != nil {
@@ -130,6 +135,8 @@ func Load() (Config, error) {
 	}
 	return cfg, nil
 }
+
+func (c Config) Development() bool { return c.AppEnv == "development" }
 
 func (c Config) Production() bool { return c.AppEnv == "production" }
 
