@@ -189,6 +189,40 @@ func TestCompetingExpirationWorkersRestoreInventoryOnce(t *testing.T) {
 	}
 }
 
+func TestExpireBatchReportsRestoredUnits(t *testing.T) {
+	ctx, pool := testDatabase(t)
+	fixed := time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	s := New(pool, time.Minute)
+	s.now = func() time.Time { return fixed }
+	status, err := s.ResetDemo(ctx, 100)
+	if err != nil {
+		t.Fatalf("ResetDemo: %v", err)
+	}
+	if _, err := pool.Exec(ctx, `UPDATE flash_sales SET max_quantity_per_user=3 WHERE id=$1`, status.Sale.ID); err != nil {
+		t.Fatalf("raise quantity limit: %v", err)
+	}
+	for user, quantity := range map[string]int{"buyer-of-three": 3, "buyer-of-two": 2} {
+		if _, err := s.Reserve(ctx, status.Sale.ID, ReservationRequest{UserID: user, Quantity: quantity, IdempotencyKey: user}); err != nil {
+			t.Fatalf("Reserve: %v", err)
+		}
+	}
+
+	result, err := s.ExpireBatch(ctx, 50, fixed.Add(2*time.Minute))
+	if err != nil {
+		t.Fatalf("ExpireBatch: %v", err)
+	}
+	if want := (ExpirationResult{Processed: 2, Expired: 2, Restored: 5}); result != want {
+		t.Errorf("ExpireBatch() = %+v, want %+v", result, want)
+	}
+	final, err := s.DemoStatus(ctx)
+	if err != nil {
+		t.Fatalf("DemoStatus: %v", err)
+	}
+	if final.Product.Available != 100 || final.Product.Reserved != 0 || final.Sale.RemainingStock != 100 {
+		t.Errorf("available=%d reserved=%d remaining=%d, want 100/0/100", final.Product.Available, final.Product.Reserved, final.Sale.RemainingStock)
+	}
+}
+
 func TestDuplicatePaymentCallbacksApplyInventoryOnce(t *testing.T) {
 	ctx, pool := testDatabase(t)
 	s := New(pool, 2*time.Minute)
