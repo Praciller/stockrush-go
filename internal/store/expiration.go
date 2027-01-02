@@ -6,6 +6,7 @@ import (
 	"time"
 )
 
+// ExpirationResult counts reservations in Processed and Expired, and inventory units in Restored.
 type ExpirationResult struct {
 	Processed int `json:"processed"`
 	Expired   int `json:"expired"`
@@ -67,6 +68,7 @@ func (s *Store) ExpireBatch(ctx context.Context, batchSize int, at time.Time) (E
 		}
 	}
 
+	restored := 0
 	for _, reservation := range expired {
 		result, err := tx.Exec(ctx, `UPDATE inventory SET available=available+$2,reserved=reserved-$2,updated_at=$3
 			WHERE product_id=$1 AND reserved >= $2`, reservation.productID, reservation.quantity, at.UTC())
@@ -79,6 +81,7 @@ func (s *Store) ExpireBatch(ctx context.Context, batchSize int, at time.Time) (E
 		if _, err := tx.Exec(ctx, `UPDATE flash_sales SET remaining_stock=remaining_stock+$2,updated_at=$3 WHERE id=$1`, reservation.saleID, reservation.quantity, at.UTC()); err != nil {
 			return ExpirationResult{}, err
 		}
+		restored += reservation.quantity
 	}
 	for _, reservation := range expired {
 		if _, err := tx.Exec(ctx, `UPDATE orders SET state='expired',updated_at=$2 WHERE reservation_id=$1`, reservation.id, at.UTC()); err != nil {
@@ -92,5 +95,5 @@ func (s *Store) ExpireBatch(ctx context.Context, batchSize int, at time.Time) (E
 		return ExpirationResult{}, err
 	}
 	count := len(expired)
-	return ExpirationResult{Processed: count, Expired: count, Restored: count}, nil
+	return ExpirationResult{Processed: count, Expired: count, Restored: restored}, nil
 }

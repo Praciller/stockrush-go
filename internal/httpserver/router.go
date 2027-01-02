@@ -392,7 +392,7 @@ func (s *Server) clientIP(r *http.Request) string {
 
 func (s *Server) adminOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !s.cfg.Production() {
+		if s.cfg.Development() {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -413,7 +413,7 @@ func (s *Server) adminOnly(next http.Handler) http.Handler {
 
 func (s *Server) developmentOnly(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.Production() {
+		if !s.cfg.Development() {
 			http.NotFound(w, r)
 			return
 		}
@@ -422,7 +422,7 @@ func (s *Server) developmentOnly(next http.Handler) http.Handler {
 }
 
 func (s *Server) demoAuthorized(r *http.Request) bool {
-	return s.cfg.AppEnv == "development" && s.cfg.DemoToken != "" && r.Header.Get("X-Demo-Token") == s.cfg.DemoToken
+	return s.cfg.Development() && s.cfg.DemoToken != "" && r.Header.Get("X-Demo-Token") == s.cfg.DemoToken
 }
 
 func validationError(message string) error {

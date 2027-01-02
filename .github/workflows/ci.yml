@@ -25,6 +25,7 @@ jobs:
           --health-timeout 3s
           --health-retries 20
     env:
+      APP_ENV: development
       DATABASE_URL: postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable
       TEST_DATABASE_URL: postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable
     steps:

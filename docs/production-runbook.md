@@ -6,11 +6,11 @@
 2. Build from a reviewed commit and pass `scripts/tasks.ps1 verify`.
 3. Set production variables through provider secrets; never frontend assets.
 4. Run migrations once under the advisory lock.
-5. Seed only synthetic demo data with `cmd/seed`.
+5. Seed only synthetic demo data with `cmd/seed`. It only inserts, and refuses a database that has rows but no demo; so does API startup with `PUBLIC_DEMO_SEED_ENABLED=true`. No reset command runs in production.
 6. Start API with `RUN_WORKER=true` on the single free container.
 7. Verify liveness, readiness, version, CORS, unauthorized routes, public reservation, expiration, and invariants.
 
-Required variables are documented in `.env.example`. Production additionally requires HTTPS `PUBLIC_BASE_URL`, TLS `DATABASE_URL`, HTTPS CORS origins, and a 64-character SHA-256 `ADMIN_API_KEY_HASH`.
+Required variables are documented in `.env.example`. `APP_ENV` must be set to exactly `production`; the binaries, including `migrate` and `seed`, refuse to start when it is missing or unrecognized. Production additionally requires HTTPS `PUBLIC_BASE_URL`, TLS `DATABASE_URL`, HTTPS CORS origins, and a 64-character SHA-256 `ADMIN_API_KEY_HASH`.
 
 ## Rollback
 

@@ -37,7 +37,7 @@ func TestReservationEndpointReplaysOriginalResource(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ResetDemo: %v", err)
 	}
-	handler := New(config.Config{RateLimitRequests: 1000, RateLimitBurst: 1000, CORSAllowedOrigins: []string{"http://localhost:5173"}}, pool, dataStore)
+	handler := New(config.Config{AppEnv: "development", RateLimitRequests: 1000, RateLimitBurst: 1000, CORSAllowedOrigins: []string{"http://localhost:5173"}}, pool, dataStore)
 
 	var original string
 	for attempt, wantStatus := range []int{http.StatusCreated, http.StatusOK} {

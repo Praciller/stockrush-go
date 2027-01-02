@@ -1,13 +1,18 @@
 param(
     [Parameter(Position = 0)]
-    [ValidateSet('setup', 'migrate', 'seed', 'api', 'worker', 'frontend', 'test', 'test-integration', 'load-test', 'demo', 'verify', 'clean')]
-    [string]$Task = 'verify'
+    [ValidateSet('setup', 'migrate', 'seed', 'reset', 'api', 'worker', 'frontend', 'test', 'test-integration', 'load-test', 'demo', 'verify', 'clean')]
+    [string]$Task = 'verify',
+
+    # Required by reset: the host:port/database whose rows will all be deleted.
+    [string]$ConfirmReset = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
 if (-not $env:DATABASE_URL) { $env:DATABASE_URL = 'postgres://stockrush:stockrush@localhost:5432/stockrush?sslmode=disable' }
+# Local tasks only; the binaries refuse to start without an explicit APP_ENV.
+if (-not $env:APP_ENV) { $env:APP_ENV = 'development' }
 
 function Assert-NativeSuccess([string]$Name) {
     if ($LASTEXITCODE -ne 0) { throw "$Name failed with exit code $LASTEXITCODE" }
@@ -16,7 +21,12 @@ function Assert-NativeSuccess([string]$Name) {
 switch ($Task) {
     'setup' { docker compose up -d postgres }
     'migrate' { go run ./cmd/migrate }
-    'seed' { go run ./cmd/loadgen -mode reset }
+    'seed' { go run ./cmd/seed }
+    'reset' {
+        if (-not $ConfirmReset) { throw 'reset deletes every business row; pass -ConfirmReset host:port/database' }
+        go run ./cmd/reset-demo -confirm-reset $ConfirmReset
+        Assert-NativeSuccess 'Demo reset'
+    }
     'api' { go run ./cmd/api }
     'worker' { go run ./cmd/worker }
     'frontend' { npm --prefix web run dev }
@@ -26,7 +36,8 @@ switch ($Task) {
     'demo' {
         docker compose up -d --build
         Assert-NativeSuccess 'Docker Compose startup'
-        go run ./cmd/loadgen -mode demo -attempts 1000
+        # Resets the local Compose database; refuses any other DATABASE_URL.
+        go run ./cmd/loadgen -mode demo -attempts 1000 -confirm-reset localhost:5432/stockrush
         Assert-NativeSuccess 'Demo load generation'
     }
     'verify' {

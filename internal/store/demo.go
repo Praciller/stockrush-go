@@ -4,11 +4,13 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"stockrush-go/internal/domain"
 )
 
@@ -72,6 +74,14 @@ type DemoStatus struct {
 	InvariantPass   bool           `json:"invariantPass"`
 }
 
+// ErrDatabaseNotEmpty means the demo is missing from a database that already holds other rows.
+var ErrDatabaseNotEmpty = errors.New("refusing to seed the public demo: the database has rows but no FLASH-100 product; use an empty database")
+
+// demoTables are the tables a reset empties, and that must be empty before the demo is first seeded.
+var demoTables = []string{"public_demo_actions", "domain_events", "payments", "idempotency_keys", "orders", "reservations", "flash_sales", "inventory", "products"}
+
+// ResetDemo deletes every row in demoTables and seeds a fresh demo.
+// Commands must first confirm the target database with database.ConfirmReset.
 func (s *Store) ResetDemo(ctx context.Context, inventory int) (DemoStatus, error) {
 	if inventory <= 0 || inventory > 100000 {
 		return DemoStatus{}, &domain.Error{Code: "VALIDATION_ERROR", Message: "inventory must be between 1 and 100000", HTTPStatus: 400}
@@ -81,27 +91,10 @@ func (s *Store) ResetDemo(ctx context.Context, inventory int) (DemoStatus, error
 		return DemoStatus{}, err
 	}
 	defer rollback(tx)
-	if _, err := tx.Exec(ctx, `TRUNCATE public_demo_actions,domain_events,payments,idempotency_keys,orders,reservations,flash_sales,inventory,products`); err != nil {
+	if _, err := tx.Exec(ctx, "TRUNCATE "+strings.Join(demoTables, ",")); err != nil {
 		return DemoStatus{}, fmt.Errorf("reset demo: %w", err)
 	}
-	productID, err := domain.NewID()
-	if err != nil {
-		return DemoStatus{}, err
-	}
-	saleID, err := domain.NewID()
-	if err != nil {
-		return DemoStatus{}, err
-	}
-	now := s.now().UTC()
-	if _, err := tx.Exec(ctx, `INSERT INTO products(id,sku,name,description,price_minor,currency,active)
-		VALUES ($1,'FLASH-100','StockRush Limited Drop','Synthetic flash-sale inventory proof',9900,'THB',true)`, productID); err != nil {
-		return DemoStatus{}, err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO inventory(product_id,available,expected_total) VALUES ($1,$2,$2)`, productID, inventory); err != nil {
-		return DemoStatus{}, err
-	}
-	if _, err := tx.Exec(ctx, `INSERT INTO flash_sales(id,product_id,starts_at,ends_at,allocated_stock,remaining_stock,max_quantity_per_user,state)
-		VALUES ($1,$2,$3,$4,$5,$5,1,'active')`, saleID, productID, now.Add(-time.Minute), now.Add(365*24*time.Hour), inventory); err != nil {
+	if err := s.insertDemo(ctx, tx, inventory); err != nil {
 		return DemoStatus{}, err
 	}
 	if err := tx.Commit(ctx); err != nil {
@@ -110,15 +103,68 @@ func (s *Store) ResetDemo(ctx context.Context, inventory int) (DemoStatus, error
 	return s.DemoStatus(ctx)
 }
 
+func (s *Store) insertDemo(ctx context.Context, tx pgx.Tx, inventory int) error {
+	productID, err := domain.NewID()
+	if err != nil {
+		return err
+	}
+	saleID, err := domain.NewID()
+	if err != nil {
+		return err
+	}
+	now := s.now().UTC()
+	if _, err := tx.Exec(ctx, `INSERT INTO products(id,sku,name,description,price_minor,currency,active)
+		VALUES ($1,'FLASH-100','StockRush Limited Drop','Synthetic flash-sale inventory proof',9900,'THB',true)`, productID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO inventory(product_id,available,expected_total) VALUES ($1,$2,$2)`, productID, inventory); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO flash_sales(id,product_id,starts_at,ends_at,allocated_stock,remaining_stock,max_quantity_per_user,state)
+		VALUES ($1,$2,$3,$4,$5,$5,1,'active')`, saleID, productID, now.Add(-time.Minute), now.Add(365*24*time.Hour), inventory); err != nil {
+		return err
+	}
+	return nil
+}
+
+// EnsurePublicDemo seeds the demo into an empty database and never deletes or changes existing rows.
 func (s *Store) EnsurePublicDemo(ctx context.Context, inventory int) (DemoStatus, error) {
-	var exists bool
-	if err := s.pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM products WHERE sku='FLASH-100')`).Scan(&exists); err != nil {
+	if err := s.seedDemoIfMissing(ctx, inventory); err != nil {
 		return DemoStatus{}, err
 	}
-	if exists {
-		return s.DemoStatus(ctx)
+	return s.DemoStatus(ctx)
+}
+
+func (s *Store) seedDemoIfMissing(ctx context.Context, inventory int) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
 	}
-	return s.ResetDemo(ctx, inventory)
+	defer rollback(tx)
+	// Instances that start together must not both see an empty database.
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('stockrush-demo-seed',0))`); err != nil {
+		return err
+	}
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM products WHERE sku='FLASH-100')`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+	for _, table := range demoTables {
+		var hasRows bool
+		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM "+table+")").Scan(&hasRows); err != nil {
+			return err
+		}
+		if hasRows {
+			return fmt.Errorf("%w (found rows in %s)", ErrDatabaseNotEmpty, table)
+		}
+	}
+	if err := s.insertDemo(ctx, tx, inventory); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (s *Store) DemoStatus(ctx context.Context) (DemoStatus, error) {
